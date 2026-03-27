@@ -808,7 +808,7 @@ function renderCard(r){
     <div class="card-title">${esc(r.title)}</div>
     ${r.description?`<div class="card-desc">${esc(r.description)}</div>`:''}
     <div class="card-tags">${catTag}</div>
-    ${(!r.post_type||r.post_type==='chart')&&r.chart_type&&r.data&&r.data.length?`<div class="chart-container"><div class="chart-wrap"><canvas id="chart-${r.id}" height="230"></canvas></div></div>`:''}
+    ${r.chart_type&&r.data&&r.data.length?`<div class="chart-container"><div class="chart-wrap"><canvas id="chart-${r.id}" height="230"></canvas></div></div>`:''}
     ${renderVoteSection(r, currentUser)}
     <div class="card-actions">
       <button class="action-btn ${liked?'liked':''}" onclick="toggleLike('${r.id}',this)">${liked?'❤️':'🤍'} <span class="count">${lc}</span></button>
@@ -840,7 +840,7 @@ function renderComments(r){
 }
 
 function renderCardChart(r){
-  if(r.post_type==='text'||!r.chart_type||!r.data||!r.data.length)return;
+  if(!r.chart_type||!r.data||!r.data.length)return;
   const canvas=document.getElementById('chart-'+r.id);
   if(!canvas)return;
   const ex=Chart.getChart(canvas);if(ex)ex.destroy();
@@ -1021,18 +1021,21 @@ async function publishResearch(){
   }
 
   loadStart();
-  const {error}=await db.from('research').insert({
-    id:Date.now()+'_'+Math.random().toString(36).slice(2,8),
+  // Bouw het object zonder post_type kolom (vermijdt schema cache problemen)
+  const insertObj = {
+    id: Date.now()+'_'+Math.random().toString(36).slice(2,8),
     title,
-    description:desc,
-    category:selectedPickCat,
-    chart_type:currentPostType==='chart'?selectedChartType:null,
-    data:data,
-    post_type:currentPostType,
-    author:currentUser.toLowerCase(),
-    likes:[],comments:[],
-    votes:{},voter_map:{}
-  });
+    description: desc,
+    category: selectedPickCat || '',
+    chart_type: currentPostType==='chart' ? selectedChartType : null,
+    data: data.length ? data : null,
+    author: currentUser.toLowerCase(),
+    likes: [],
+    comments: [],
+    votes: {},
+    voter_map: {}
+  };
+  const {error}=await db.from('research').insert(insertObj);
   loadDone();
   if(error){toast('Fout bij opslaan: '+error.message);console.error(error);return;}
   closeNewModal();
@@ -1132,8 +1135,7 @@ document.addEventListener('click',e=>{
 
 // ── STEMMEN ──
 function renderVoteSection(r,user){
-  // Alleen stemmen tonen bij grafiek-posts met data
-  if(!r.data||r.data.length<2)return'';
+  if(!r.data||!r.data.length||r.data.length<2)return'';
   const votes=r.votes||{};
   // Alles als string keys (Supabase JSON)
   const totalVotes=Object.keys(votes).reduce((s,k)=>s+(parseInt(votes[k])||0),0);
